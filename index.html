@@ -1,0 +1,584 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>西电猫咪疫苗认捐平台</title>
+<style>
+  :root {
+    --bg: #fdf6ee;
+    --card: #fff;
+    --accent: #f59e0b;
+    --accent2: #10b981;
+    --accent3: #ef4444;
+    --text: #1f2937;
+    --muted: #9ca3af;
+    --border: #e5e7eb;
+    --shadow: 0 2px 12px rgba(0,0,0,.08);
+  }
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+    padding-bottom: 40px;
+  }
+  .hero {
+    background: linear-gradient(135deg, #f59e0b 0%, #f97316 100%);
+    color: #fff;
+    text-align: center;
+    padding: 40px 20px 30px;
+    position: relative;
+    overflow: hidden;
+  }
+  .hero::before {
+    content: '';
+    position: absolute;
+    top: -50%; left: -50%;
+    width: 200%; height: 200%;
+    background: radial-gradient(circle at 30% 70%, rgba(255,255,255,.15) 0%, transparent 50%);
+    animation: shimmer 6s ease-in-out infinite;
+  }
+  @keyframes shimmer {
+    0%,100% { transform: translate(0,0); }
+    50% { transform: translate(5%,3%); }
+  }
+  .hero h1 { font-size: 2rem; position: relative; z-index:1; }
+  .hero p { font-size: .95rem; opacity:.9; margin-top:8px; position:relative; z-index:1; }
+  .container { max-width: 900px; margin: 0 auto; padding: 0 16px; }
+
+  /* Sync indicator */
+  .sync-bar {
+    text-align: center;
+    padding: 8px;
+    font-size: .78rem;
+    color: var(--muted);
+    transition: all .3s;
+  }
+  .sync-bar.syncing { color: var(--accent); }
+  .sync-bar.synced { color: var(--accent2); }
+  .sync-bar.error { color: var(--accent3); }
+
+  /* Stats bar */
+  .stats {
+    display: flex;
+    gap: 12px;
+    margin: -20px auto 20px;
+    position: relative;
+    z-index: 2;
+    justify-content: center;
+    flex-wrap: wrap;
+  }
+  .stat-card {
+    background: var(--card);
+    border-radius: 14px;
+    padding: 16px 24px;
+    box-shadow: var(--shadow);
+    text-align: center;
+    min-width: 130px;
+  }
+  .stat-card .num { font-size: 1.8rem; font-weight: 700; }
+  .stat-card .label { font-size: .8rem; color: var(--muted); margin-top:2px; }
+  .stat-card.green .num { color: var(--accent2); }
+  .stat-card.amber .num { color: var(--accent); }
+  .stat-card.red .num { color: var(--accent3); }
+  .stat-card.blue .num { color: #3b82f6; }
+
+  /* Section */
+  .section {
+    background: var(--card);
+    border-radius: 16px;
+    box-shadow: var(--shadow);
+    margin-bottom: 20px;
+    overflow: hidden;
+  }
+  .section-header {
+    padding: 16px 20px;
+    font-size: 1.1rem;
+    font-weight: 600;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  /* Table */
+  .cat-table { width: 100%; border-collapse: collapse; }
+  .cat-table th {
+    background: #fef3c7;
+    padding: 10px 14px;
+    text-align: left;
+    font-size: .85rem;
+    font-weight: 600;
+    color: #92400e;
+    white-space: nowrap;
+  }
+  .cat-table td {
+    padding: 10px 14px;
+    border-bottom: 1px solid var(--border);
+    font-size: .9rem;
+    vertical-align: middle;
+  }
+  .cat-table tr:last-child td { border-bottom: none; }
+  .cat-table tr:hover td { background: #fffbeb; }
+
+  .badge {
+    display: inline-block;
+    padding: 2px 10px;
+    border-radius: 999px;
+    font-size: .75rem;
+    font-weight: 600;
+  }
+  .badge-done { background: #d1fae5; color: #065f46; }
+  .badge-progress { background: #fef3c7; color: #92400e; }
+  .badge-none { background: #fee2e2; color: #991b1b; }
+
+  .date-cell { font-size: .82rem; color: #6b7280; }
+  .date-cell .brand { color: var(--accent); font-weight:600; }
+
+  /* Donation section */
+  .donate-area { padding: 20px; }
+  .donate-row {
+    display: flex;
+    gap: 16px;
+    align-items: flex-start;
+    flex-wrap: wrap;
+  }
+  .donate-form { flex: 1; min-width: 240px; }
+  .donate-form label {
+    display: block;
+    font-size: .85rem;
+    font-weight: 600;
+    margin-bottom: 6px;
+    color: #374151;
+  }
+  .donate-form select, .donate-form input {
+    width: 100%;
+    padding: 10px 14px;
+    border: 2px solid var(--border);
+    border-radius: 10px;
+    font-size: .95rem;
+    margin-bottom: 14px;
+    background: #fff;
+    transition: border-color .2s;
+    outline: none;
+  }
+  .donate-form select:focus, .donate-form input:focus { border-color: var(--accent); }
+  .donate-form .hint {
+    font-size: .78rem;
+    color: var(--muted);
+    margin-top: -10px;
+    margin-bottom: 14px;
+  }
+  .btn-donate {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    background: linear-gradient(135deg, #f59e0b, #f97316);
+    color: #fff;
+    border: none;
+    padding: 12px 28px;
+    border-radius: 12px;
+    font-size: 1rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: transform .15s, box-shadow .15s;
+  }
+  .btn-donate:hover { transform: translateY(-1px); box-shadow: 0 4px 16px rgba(245,158,11,.35); }
+  .btn-donate:active { transform: translateY(0); }
+  .btn-donate:disabled { opacity: .5; cursor: not-allowed; transform: none; box-shadow: none; }
+  .btn-donate.loading { pointer-events: none; }
+
+  .qr-panel { text-align: center; min-width: 200px; }
+  .qr-panel img {
+    width: 180px; height: 180px;
+    border-radius: 12px;
+    border: 3px solid var(--border);
+    object-fit: contain;
+    background: #fff;
+    padding: 4px;
+  }
+  .qr-panel p { font-size: .82rem; color: var(--muted); margin-top: 8px; max-width: 200px; }
+
+  /* Donation list */
+  .donation-list { padding: 0 20px 20px; }
+  .donation-list h3 { font-size: .95rem; margin-bottom: 10px; color: #374151; }
+  .donation-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 10px 14px;
+    background: #f0fdf4;
+    border-radius: 10px;
+    margin-bottom: 8px;
+    border: 1px solid #bbf7d0;
+  }
+  .donation-item .cat-name { font-weight: 600; color: #065f46; }
+  .donation-item .donor { font-size: .85rem; color: #6b7280; }
+  .donation-item .time { font-size: .75rem; color: #9ca3af; }
+  .empty-state { text-align: center; padding: 24px; color: var(--muted); font-size: .9rem; }
+  .empty-state .icon { font-size: 2rem; margin-bottom: 8px; }
+
+  /* Toast */
+  .toast {
+    position: fixed;
+    bottom: 30px; left: 50%;
+    transform: translateX(-50%) translateY(80px);
+    background: #065f46; color: #fff;
+    padding: 12px 24px; border-radius: 12px;
+    font-size: .9rem; font-weight: 500;
+    box-shadow: 0 4px 20px rgba(0,0,0,.15);
+    transition: transform .3s ease;
+    z-index: 999; white-space: nowrap;
+    max-width: 90vw; overflow: hidden; text-overflow: ellipsis;
+  }
+  .toast.show { transform: translateX(-50%) translateY(0); }
+
+  @media (max-width: 600px) {
+    .hero h1 { font-size: 1.5rem; }
+    .stats { gap: 8px; }
+    .stat-card { min-width: 100px; padding: 12px 16px; }
+    .stat-card .num { font-size: 1.4rem; }
+    .cat-table { font-size: .82rem; }
+    .cat-table th, .cat-table td { padding: 8px 10px; }
+    .donate-row { flex-direction: column; }
+    .qr-panel { order: -1; }
+  }
+
+  @keyframes fadeInUp {
+    from { opacity: 0; transform: translateY(16px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+  .section { animation: fadeInUp .4s ease both; }
+  .section:nth-child(2) { animation-delay: .05s; }
+  .section:nth-child(3) { animation-delay: .1s; }
+</style>
+</head>
+<body>
+
+<div class="hero">
+  <h1>🐾 西电猫咪疫苗认捐平台</h1>
+  <p>守护校园流浪猫健康 · 每一针都是爱</p>
+</div>
+
+<div class="container">
+  <div class="sync-bar" id="sync-bar">⏳ 正在加载数据...</div>
+  <div class="stats" id="stats"></div>
+
+  <div class="section">
+    <div class="section-header">📋 教学区猫咪免疫状况</div>
+    <div style="overflow-x:auto;">
+      <table class="cat-table">
+        <thead>
+          <tr><th>猫咪</th><th>第一针</th><th>第二针</th><th>加强针</th><th>疫苗品牌</th><th>状态</th></tr>
+        </thead>
+        <tbody id="cat-tbody"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="section">
+    <div class="section-header">💉 疫苗认捐</div>
+    <div class="donate-area">
+      <div class="donate-row">
+        <div class="donate-form">
+          <label for="cat-select">选择要认捐的猫咪</label>
+          <select id="cat-select"><option value="">-- 请选择猫咪 --</option></select>
+          <div class="hint" id="select-hint">仅显示尚有未接种针次的猫咪</div>
+
+          <label for="donor-name">认捐人昵称</label>
+          <input type="text" id="donor-name" placeholder="请输入你的名字或昵称" maxlength="20" />
+
+          <label for="donate-amount">认捐针数</label>
+          <select id="donate-amount">
+            <option value="1">1 针（30元）</option>
+            <option value="2">2 针（60元）</option>
+            <option value="3">3 针（90元）</option>
+          </select>
+
+          <button class="btn-donate" id="btn-donate" disabled>🐱 确认认捐</button>
+        </div>
+        <div class="qr-panel">
+          <img src="qr.png" alt="微信支付二维码" />
+          <p>扫码付款时请备注<br/><strong>猫咪名 + 你的昵称</strong></p>
+        </div>
+      </div>
+    </div>
+    <div class="donation-list" id="donation-list"></div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+// ===== Config =====
+const GIST_ID = "0d5343e0aed4236ce20dc00ff8be7494";
+const GIST_RAW_URL = "https://gist.githubusercontent.com/Handontsmoke/" + GIST_ID + "/raw/donations.json";
+const GITHUB_API_GIST = "https://api.github.com/gists/" + GIST_ID;
+
+// Cat data
+const CATS = [
+  { name: "茶叶大蛋", shots: [null, null, null], brand: "" },
+  { name: "银杏", shots: ["2025-12", null, null], brand: "喵倍护" },
+  { name: "大头", shots: ["2025-07", "2025-09", "2025-10"], brand: "妙三多" },
+  { name: "二头", shots: ["2025-07", "2025-09", "2025-10"], brand: "妙三多" },
+  { name: "漂亮橘", shots: ["2025-10", null, null], brand: "妙三多" },
+  { name: "渣男", shots: [null, null, null], brand: "" },
+  { name: "豆腐脑", shots: [null, null, null], brand: "" },
+  { name: "脏白", shots: [null, null, null], brand: "" },
+  { name: "蓝豆", shots: [null, null, null], brand: "" },
+  { name: "豆花", shots: ["2025-11", null, null], brand: "喵倍护" },
+  { name: "大面包", shots: ["2025-08", "2025-09", null], brand: "妙三多" },
+  { name: "警长", shots: ["2025-11", null, null], brand: "喵倍护" },
+  { name: "黑哥", shots: [null, null, null], brand: "" },
+  { name: "橙留香", shots: ["2025-11", "2026-03", "2026-04"], brand: "喵倍护" },
+  { name: "裤裤", shots: ["2025-11", "2026-03", "2026-04"], brand: "喵倍护" },
+  { name: "虎先锋", shots: [null, null, null], brand: "" },
+  { name: "深情哥", shots: ["2025-11", "2026-03", "2026-04"], brand: "喵倍护" },
+  { name: "白介", shots: ["2025-11", null, null], brand: "喵倍护" },
+  { name: "豆介", shots: [null, null, null], brand: "" },
+  { name: "芸豆", shots: ["2025-11", "2026-04", null], brand: "妙三多" },
+  { name: "二橙", shots: ["2026-03", "2026-03", "2026-04"], brand: "妙三多" },
+  { name: "二柑", shots: ["2026-03", "2026-03", "2026-04"], brand: "妙三多" },
+  { name: "天水", shots: [null, null, null], brand: "" },
+  { name: "奶霜", shots: [null, null, null], brand: "" },
+  { name: "来才", shots: [null, null, null], brand: "" },
+  { name: "黑小虎", shots: ["2025-12", null, null], brand: "喵倍护" },
+  { name: "水手", shots: [null, null, null], brand: "" },
+  { name: "小花", shots: ["2025-10", "2025-11", "2025-11"], brand: "妙三多" },
+  { name: "焦炭馒头", shots: [null, null, null], brand: "" },
+  { name: "斜眼狼儿子", shots: [null, null, null], brand: "" },
+  { name: "麻薯", shots: ["2025-11", null, null], brand: "喵倍护" },
+];
+
+// ===== State =====
+let donations = [];
+let gistSha = null;
+
+// ===== Gist API =====
+async function fetchDonations() {
+  const bar = document.getElementById("sync-bar");
+  bar.className = "sync-bar syncing";
+  bar.textContent = "🔄 正在同步数据...";
+
+  try {
+    // Try raw URL first (no CORS issues in most browsers)
+    const resp = await fetch(GIST_RAW_URL + "?t=" + Date.now());
+    if (resp.ok) {
+      donations = await resp.json();
+      if (!Array.isArray(donations)) donations = [];
+    } else {
+      throw new Error("Raw fetch failed: " + resp.status);
+    }
+
+    // Get SHA for updates
+    const shaResp = await fetch(GITHUB_API_GIST);
+    if (shaResp.ok) {
+      const gistData = await shaResp.json();
+      gistSha = gistData.history?.[0]?.version || null;
+    }
+
+    bar.className = "sync-bar synced";
+    bar.textContent = "✅ 数据已同步 · 共 " + donations.length + " 条认捐记录";
+    setTimeout(() => { bar.className = "sync-bar"; bar.textContent = ""; }, 3000);
+  } catch (e) {
+    console.warn("Fetch failed, using localStorage fallback:", e);
+    // Fallback to localStorage
+    try { donations = JSON.parse(localStorage.getItem("cat_donations_backup")) || []; } catch { donations = []; }
+    bar.className = "sync-bar error";
+    bar.textContent = "⚠️ 在线同步失败，显示本地缓存";
+  }
+
+  renderAll();
+}
+
+async function saveDonation(donation) {
+  donations.push(donation);
+
+  // Backup to localStorage
+  localStorage.setItem("cat_donations_backup", JSON.stringify(donations));
+
+  // Try to save to Gist
+  const bar = document.getElementById("sync-bar");
+  bar.className = "sync-bar syncing";
+  bar.textContent = "☁️ 正在保存到云端...";
+
+  try {
+    // Get latest SHA
+    const shaResp = await fetch(GITHUB_API_GIST);
+    const gistData = await shaResp.json();
+    const latestSha = gistData.history?.[0]?.version;
+
+    const resp = await fetch(GITHUB_API_GIST, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        files: {
+          "donations.json": {
+            content: JSON.stringify(donations, null, 2)
+          }
+        }
+      })
+    });
+
+    if (resp.ok) {
+      bar.className = "sync-bar synced";
+      bar.textContent = "✅ 已保存到云端";
+    } else {
+      throw new Error("Save failed: " + resp.status);
+    }
+  } catch (e) {
+    console.warn("Gist save failed:", e);
+    bar.className = "sync-bar error";
+    bar.textContent = "⚠️ 云端保存失败，已保存到本地";
+  }
+
+  setTimeout(() => { bar.className = "sync-bar"; bar.textContent = ""; }, 3000);
+  renderAll();
+}
+
+// ===== Rendering =====
+function getCatStatus(cat) {
+  let shots = [...cat.shots];
+  const catDonations = donations.filter(d => d.catName === cat.name);
+  catDonations.forEach(d => {
+    for (let i = 0; i < d.amount; i++) {
+      const idx = shots.findIndex(s => s === null);
+      if (idx !== -1) shots[idx] = "已认捐";
+    }
+  });
+  const done = shots.filter(s => s !== null).length;
+  if (done === 3) return { status: "done", label: "已完成", shots };
+  if (done > 0) return { status: "progress", label: `进行中 (${done}/3)`, shots };
+  return { status: "none", label: "待接种", shots };
+}
+
+function fmtDate(d) {
+  if (!d) return "—";
+  if (d === "已认捐") return '<span style="color:#10b981;font-weight:600;">💚 已认捐</span>';
+  const p = d.split("-");
+  return p.length === 2 ? p[0] + "." + p[1] : d;
+}
+
+function renderTable() {
+  const tbody = document.getElementById("cat-tbody");
+  tbody.innerHTML = "";
+  CATS.forEach(cat => {
+    const { status, label, shots } = getCatStatus(cat);
+    const tr = document.createElement("tr");
+    tr.innerHTML =
+      "<td><strong>" + cat.name + "</strong></td>" +
+      "<td class='date-cell'>" + fmtDate(shots[0]) + "</td>" +
+      "<td class='date-cell'>" + fmtDate(shots[1]) + "</td>" +
+      "<td class='date-cell'>" + fmtDate(shots[2]) + "</td>" +
+      "<td class='date-cell'>" + (cat.brand ? "<span class='brand'>" + cat.brand + "</span>" : "—") + "</td>" +
+      "<td><span class='badge badge-" + status + "'>" + label + "</span></td>";
+    tbody.appendChild(tr);
+  });
+}
+
+function renderStats() {
+  const el = document.getElementById("stats");
+  let done = 0, progress = 0, none = 0;
+  CATS.forEach(cat => {
+    const s = getCatStatus(cat);
+    if (s.status === "done") done++;
+    else if (s.status === "progress") progress++;
+    else none++;
+  });
+  el.innerHTML =
+    '<div class="stat-card"><div class="num">' + CATS.length + '</div><div class="label">猫咪总数</div></div>' +
+    '<div class="stat-card green"><div class="num">' + done + '</div><div class="label">已完成接种</div></div>' +
+    '<div class="stat-card amber"><div class="num">' + progress + '</div><div class="label">接种进行中</div></div>' +
+    '<div class="stat-card red"><div class="num">' + none + '</div><div class="label">待接种</div></div>' +
+    '<div class="stat-card blue"><div class="num">' + donations.length + '</div><div class="label">已认捐</div></div>';
+}
+
+function renderSelect() {
+  const sel = document.getElementById("cat-select");
+  const cur = sel.value;
+  sel.innerHTML = '<option value="">-- 请选择猫咪 --</option>';
+  CATS.forEach(cat => {
+    const { status } = getCatStatus(cat);
+    if (status === "done") return;
+    const opt = document.createElement("option");
+    opt.value = cat.name;
+    const cnt = donations.filter(d => d.catName === cat.name).length;
+    opt.textContent = cat.name + (cnt > 0 ? " (已有" + cnt + "人认捐)" : "");
+    sel.appendChild(opt);
+  });
+  if (cur) sel.value = cur;
+}
+
+function renderDonations() {
+  const el = document.getElementById("donation-list");
+  if (donations.length === 0) {
+    el.innerHTML = '<div class="empty-state"><div class="icon">🐱</div><p>还没有认捐记录，快来成为第一位守护者吧！</p></div>';
+    return;
+  }
+  let html = '<h3>🎉 认捐记录（共 ' + donations.length + ' 条）</h3>';
+  // Show newest first
+  [...donations].reverse().forEach(d => {
+    const t = d.time ? new Date(d.time).toLocaleString("zh-CN", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" }) : "";
+    html += '<div class="donation-item"><div>' +
+      '<span class="cat-name">🐱 ' + d.catName + '</span>' +
+      '<span class="donor"> · ' + d.donor + ' 认捐 ' + d.amount + ' 针</span>' +
+      (t ? '<br/><span class="time">' + t + '</span>' : '') +
+      '</div></div>';
+  });
+  el.innerHTML = html;
+}
+
+function renderAll() { renderStats(); renderTable(); renderSelect(); renderDonations(); }
+
+function showToast(msg) {
+  const t = document.getElementById("toast");
+  t.textContent = msg;
+  t.classList.add("show");
+  setTimeout(() => t.classList.remove("show"), 3000);
+}
+
+// ===== Events =====
+document.getElementById("btn-donate").addEventListener("click", async function() {
+  const catName = document.getElementById("cat-select").value;
+  const donor = document.getElementById("donor-name").value.trim();
+  const amount = parseInt(document.getElementById("donate-amount").value);
+
+  if (!catName) return showToast("请选择猫咪");
+  if (!donor) return showToast("请输入认捐人昵称");
+
+  const btn = this;
+  btn.disabled = true;
+  btn.classList.add("loading");
+  btn.textContent = "⏳ 提交中...";
+
+  const donation = { catName, donor, amount, time: new Date().toISOString() };
+  await saveDonation(donation);
+
+  document.getElementById("cat-select").value = "";
+  document.getElementById("donor-name").value = "";
+  document.getElementById("donate-amount").value = "1";
+
+  btn.classList.remove("loading");
+  btn.textContent = "🐱 确认认捐";
+  validateForm();
+
+  showToast("🎉 认捐成功！感谢 " + donor + " 为 " + catName + " 认捐 " + amount + " 针疫苗");
+});
+
+function validateForm() {
+  const cat = document.getElementById("cat-select").value;
+  const donor = document.getElementById("donor-name").value.trim();
+  document.getElementById("btn-donate").disabled = !(cat && donor);
+}
+document.getElementById("cat-select").addEventListener("change", validateForm);
+document.getElementById("donor-name").addEventListener("input", validateForm);
+
+// ===== Init =====
+fetchDonations();
+// Auto-refresh every 30s
+setInterval(fetchDonations, 30000);
+</script>
+</body>
+</html>
