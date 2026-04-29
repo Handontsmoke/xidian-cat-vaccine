@@ -315,7 +315,7 @@
 // ===== Config =====
 const GIST_ID = "0d5343e0aed4236ce20dc00ff8be7494";
 const GIST_RAW_URL = "https://gist.githubusercontent.com/Handontsmoke/" + GIST_ID + "/raw/donations.json";
-const GITHUB_API_GIST = "https://api.github.com/gists/" + GIST_ID;
+const STORAGE_KEY = "cat_vaccine_donations";
 
 // Cat data
 const CATS = [
@@ -354,87 +354,69 @@ const CATS = [
 
 // ===== State =====
 let donations = [];
-let gistSha = null;
 
-// ===== Gist API =====
-async function fetchDonations() {
+// ===== Storage: localStorage is primary =====
+function loadLocal() {
+  try { return JSON.parse(localStorage.getItem(STORAGE_KEY)) || []; }
+  catch { return []; }
+}
+function saveLocal(list) {
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(list));
+}
+
+// Merge: combine local + cloud, deduplicate by time+catName+donor
+function mergeDonations(local, cloud) {
+  const map = new Map();
+  // Cloud first, then local (local takes priority for same key)
+  cloud.forEach(d => {
+    const key = d.time + "|" + d.catName + "|" + d.donor;
+    map.set(key, d);
+  });
+  local.forEach(d => {
+    const key = d.time + "|" + d.catName + "|" + d.donor;
+    map.set(key, d); // overwrite cloud with local
+  });
+  return Array.from(map.values()).sort((a, b) => (a.time || "").localeCompare(b.time || ""));
+}
+
+// ===== Gist sync (read-only from browser, write via GitHub Actions) =====
+async function syncFromCloud() {
   const bar = document.getElementById("sync-bar");
   bar.className = "sync-bar syncing";
-  bar.textContent = "🔄 正在同步数据...";
+  bar.textContent = "🔄 正在同步云端数据...";
+
+  const local = loadLocal();
 
   try {
-    // Try raw URL first (no CORS issues in most browsers)
     const resp = await fetch(GIST_RAW_URL + "?t=" + Date.now());
     if (resp.ok) {
-      donations = await resp.json();
-      if (!Array.isArray(donations)) donations = [];
+      const cloud = await resp.json();
+      if (Array.isArray(cloud) && cloud.length > 0) {
+        donations = mergeDonations(local, cloud);
+        saveLocal(donations);
+        bar.className = "sync-bar synced";
+        bar.textContent = "✅ 已同步 · 本地 " + local.length + " 条 + 云端 " + cloud.length + " 条";
+      } else {
+        donations = local;
+        bar.className = "sync-bar synced";
+        bar.textContent = "✅ 数据已加载 · 共 " + donations.length + " 条认捐记录";
+      }
     } else {
-      throw new Error("Raw fetch failed: " + resp.status);
+      throw new Error("fetch failed");
     }
-
-    // Get SHA for updates
-    const shaResp = await fetch(GITHUB_API_GIST);
-    if (shaResp.ok) {
-      const gistData = await shaResp.json();
-      gistSha = gistData.history?.[0]?.version || null;
-    }
-
-    bar.className = "sync-bar synced";
-    bar.textContent = "✅ 数据已同步 · 共 " + donations.length + " 条认捐记录";
-    setTimeout(() => { bar.className = "sync-bar"; bar.textContent = ""; }, 3000);
   } catch (e) {
-    console.warn("Fetch failed, using localStorage fallback:", e);
-    // Fallback to localStorage
-    try { donations = JSON.parse(localStorage.getItem("cat_donations_backup")) || []; } catch { donations = []; }
-    bar.className = "sync-bar error";
-    bar.textContent = "⚠️ 在线同步失败，显示本地缓存";
+    donations = local;
+    bar.className = "sync-bar";
+    bar.textContent = "📱 本地数据 · 共 " + donations.length + " 条认捐记录";
   }
 
+  setTimeout(() => { bar.className = "sync-bar"; bar.textContent = ""; }, 4000);
   renderAll();
 }
 
-async function saveDonation(donation) {
+function addDonation(donation) {
   donations.push(donation);
-
-  // Backup to localStorage
-  localStorage.setItem("cat_donations_backup", JSON.stringify(donations));
-
-  // Try to save to Gist
-  const bar = document.getElementById("sync-bar");
-  bar.className = "sync-bar syncing";
-  bar.textContent = "☁️ 正在保存到云端...";
-
-  try {
-    // Get latest SHA
-    const shaResp = await fetch(GITHUB_API_GIST);
-    const gistData = await shaResp.json();
-    const latestSha = gistData.history?.[0]?.version;
-
-    const resp = await fetch(GITHUB_API_GIST, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        files: {
-          "donations.json": {
-            content: JSON.stringify(donations, null, 2)
-          }
-        }
-      })
-    });
-
-    if (resp.ok) {
-      bar.className = "sync-bar synced";
-      bar.textContent = "✅ 已保存到云端";
-    } else {
-      throw new Error("Save failed: " + resp.status);
-    }
-  } catch (e) {
-    console.warn("Gist save failed:", e);
-    bar.className = "sync-bar error";
-    bar.textContent = "⚠️ 云端保存失败，已保存到本地";
-  }
-
-  setTimeout(() => { bar.className = "sync-bar"; bar.textContent = ""; }, 3000);
+  saveLocal(donations);
   renderAll();
 }
 
@@ -538,9 +520,12 @@ function showToast(msg) {
   t.classList.add("show");
   setTimeout(() => t.classList.remove("show"), 3000);
 }
+function showToastSync(msg) {
+  showToast(msg);
+}
 
 // ===== Events =====
-document.getElementById("btn-donate").addEventListener("click", async function() {
+document.getElementById("btn-donate").addEventListener("click", function() {
   const catName = document.getElementById("cat-select").value;
   const donor = document.getElementById("donor-name").value.trim();
   const amount = parseInt(document.getElementById("donate-amount").value);
@@ -550,17 +535,16 @@ document.getElementById("btn-donate").addEventListener("click", async function()
 
   const btn = this;
   btn.disabled = true;
-  btn.classList.add("loading");
   btn.textContent = "⏳ 提交中...";
 
   const donation = { catName, donor, amount, time: new Date().toISOString() };
-  await saveDonation(donation);
+  addDonation(donation);
+  showToastSync("🎉 认捐成功！" + donor + " 为 " + catName + " 认捐 " + amount + " 针");
 
   document.getElementById("cat-select").value = "";
   document.getElementById("donor-name").value = "";
   document.getElementById("donate-amount").value = "1";
 
-  btn.classList.remove("loading");
   btn.textContent = "🐱 确认认捐";
   validateForm();
 
@@ -576,9 +560,9 @@ document.getElementById("cat-select").addEventListener("change", validateForm);
 document.getElementById("donor-name").addEventListener("input", validateForm);
 
 // ===== Init =====
-fetchDonations();
+syncFromCloud();
 // Auto-refresh every 30s
-setInterval(fetchDonations, 30000);
+setInterval(syncFromCloud, 30000);
 </script>
 </body>
 </html>
